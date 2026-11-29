@@ -3,9 +3,27 @@ const $ = (selector) => document.querySelector(selector);
 const escapeHTML = (value) => String(value).replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const paragraphs = (items) => items.map((text) => `<p>${escapeHTML(text)}</p>`).join('');
 let map;
+let flatAssets = false;
 
 function imageURL(stop) {
-  return new URL(stop.image.src, document.baseURI).href;
+  return new URL(flatAssets ? stop.image.src.split('/').pop() : stop.image.src, document.baseURI).href;
+}
+
+async function detectAssetLayout(stop) {
+  if (!['http:', 'https:'].includes(window.location.protocol)) return;
+  try {
+    const original = await fetch(imageURL(stop), {method: 'HEAD'});
+    if (original.ok) return;
+    const flat = await fetch(new URL(stop.image.src.split('/').pop(), document.baseURI), {method: 'HEAD'});
+    if (!flat.ok) return;
+    flatAssets = true;
+    document.querySelectorAll('#analysis img[src^="词频分析板块/"]').forEach((image) => {
+      image.setAttribute('src', image.getAttribute('src').split('/').pop());
+    });
+    document.querySelectorAll('#analysis a[href^="词频分析板块/"], #resources a[href^="词频分析板块/"]').forEach((link) => {
+      link.setAttribute('href', link.getAttribute('href').split('/').pop());
+    });
+  } catch (error) { /* Keep the original paths when layout detection is unavailable. */ }
 }
 
 function imageCredit(image) {
@@ -159,6 +177,7 @@ async function init() {
       element.innerHTML = paragraphs(copy.slice(start, end));
       element.setAttribute('data-essay', '');
     });
+    await detectAssetLayout(content.stops[0]);
     renderTimeline(content.timeline);
     renderStops(content.stops);
     renderVideos(content.videos);
